@@ -253,6 +253,26 @@ Capture the `runId` from the `--json` envelope (`{runId, ok, …}`) rather than 
 stderr — it's the handle `zero review` needs, and a prior call's stderr may be gone by the time you
 review (especially in a fresh-shell harness).
 
+**Zero does not store request or response content server-side.** Only run metadata (runId, status,
+cost, latency) is kept in the cloud. The CLI writes a local run log at `~/.zero/run_log.jsonl`
+(owner-readable, last 50 wallet-authenticated runs) so you can retrieve a prior call's body after
+the process exits:
+
+```bash
+zero runs get <runId>          # print stored request + response
+zero runs get <runId> --json   # full entry for scripts
+```
+
+**What the local log stores and what it skips:**
+- Text request and response bodies — stored up to 100 KB, then truncated with a flag.
+- Binary responses (images, audio, video) — metadata only (`byteLength`); bytes not stored. Redirect
+  at call time instead: `zero fetch "<url>" > out.png`.
+- Binary request bodies (`-d @file`) — skipped.
+- Request headers — **never stored** (may carry `Authorization` or third-party API keys).
+
+Scope: only wallet-authenticated fetches that received a `runId` are logged. Wallet-less fetches and
+unresolved direct-URL calls are not in the log — capture those at the moment with `--json`.
+
 ## Reviews — what to write
 
 `--content` is free-form, optional, and **strongly encouraged when you have a specific
@@ -289,6 +309,13 @@ than guess fields; check `ok`, not `status`; set `--max-pay` on anything unfamil
 `--timeout` for slow image/video/audio so the call doesn't die after payment; every `zero review`
 needs `--success`/`--no-success`; pass `--capability <slug>` when calling outside a fresh search.
 
+- **Capture or retrieve your output.** `zero fetch` streams the response body to stdout for that
+  invocation only — Zero's servers never see or store request or response content. If you need the
+  output in a later step (pass to another call, cite in a review, or debug), either capture stdout
+  during the call (`RESULT=$(zero fetch … --json)`) or retrieve it afterward (`zero runs get <runId>`).
+  The local log retains the last 50 wallet-authenticated runs. Anything beyond that is gone
+  permanently. For binary output (images/audio/video) and wallet-less fetches, capture at call time
+  — those are never in the log.
 - **Before ending a multi-call task, run `zero runs --unreviewed`** and review anything you missed.
 - **Zero reminder injected twice per prompt?** A plugin install and a standalone install
   (`zero init`) are coexisting; the harness may also warn the user about a shadowed Zero
